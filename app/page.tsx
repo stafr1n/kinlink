@@ -1,201 +1,121 @@
 "use client";
-
-import { useEffect, useRef, useState, type FormEvent } from "react";
-
-type Message = { role: "user" | "assistant"; content: string };
-type Mode = "ai" | "family";
-type PendingTurn = { messages: Message[]; persona: string };
-
-const defaultPersona = "用温暖、自然的语气回应。说话简洁，关心对方，也给对方留出表达空间。";
-const identity = "你是亲连的 AI 陪伴助手。可以参考用户设定的说话风格。请始终保持 AI 身份，不冒充真实亲人，不编造共同经历。";
-const starters = [
-  { icon: "♡", label: "有点想家", text: "今天有点想家，想找人说说话。" },
-  { icon: "✦", label: "分享一件开心事", text: "今天遇到一件开心的事，想和你分享。" },
-  { icon: "☾", label: "最近有点累", text: "最近有点累，可以陪我聊聊吗？" },
-];
+import { useState } from "react";
 
 export default function Home() {
-  const [mode, setMode] = useState<Mode>("ai");
   const [input, setInput] = useState("");
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [pending, setPending] = useState<PendingTurn | null>(null);
+  const [messages, setMessages] = useState<{ role: string; content: string }[]>([]);
   const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [persona, setPersona] = useState(defaultPersona);
-  const [showSettings, setShowSettings] = useState(false);
-  const composer = useRef<HTMLFormElement>(null);
-  const editor = useRef<HTMLTextAreaElement>(null);
-  const history = useRef<HTMLDivElement>(null);
-  const inFlight = useRef(false);
+  
+  // 新增：用来保存用户设定的亲人性格
+  const [persona, setPersona] = useState("你现在扮演我的外婆。你说话很慈祥，总是叫我小名‘狗蛋’。你最喜欢问我有没有按时吃饭。");
+  const [showSettings, setShowSettings] = useState(false); // 控制设置面板的显示隐藏
 
-  useEffect(() => {
-    if (history.current) history.current.scrollTop = history.current.scrollHeight;
-  }, [messages, loading, failed, mode]);
-
-  async function requestReply(turn: PendingTurn) {
-    if (inFlight.current) return;
-    inFlight.current = true;
+  const sendMessage = async () => {
+    if (!input.trim()) return;
+    
+    const newMessages = [...messages, { role: "user", content: input }];
+    setMessages(newMessages);
+    setInput("");
     setLoading(true);
-    setFailed(false);
+
     try {
-      const response = await fetch("/api/chat", {
+      const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(turn),
-        signal: AbortSignal.timeout(60_000),
+        // 把 persona 也一起发过去
+        body: JSON.stringify({ messages: newMessages, persona: persona }),
       });
-      if (!response.ok) throw new Error("Chat request failed");
-      const data = await response.json();
-      if (typeof data?.reply !== "string" || !data.reply.trim()) {
-        throw new Error("Empty chat response");
-      }
-      setMessages([...turn.messages, {role: "assistant", content: data.reply}]);
-      setPending(null);
-    } catch {
-      setFailed(true);
-    } finally {
-      inFlight.current = false;
-      setLoading(false);
+      const data = await res.json();
+      setMessages([...newMessages, { role: "assistant", content: data.reply }]);
+    } catch (error) {
+      console.error(error);
+      alert("请求失败了，看看终端有没有报错！");
     }
-  }
-
-  function sendMessage(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const text = input.trim();
-    if (!text || pending || inFlight.current) return;
-    const turn: PendingTurn = {
-      messages: [...messages, {role: "user", content: text}],
-      persona: identity + "\n\n回应风格：" + (persona.trim() || defaultPersona),
-    };
-    setMessages(turn.messages);
-    setPending(turn);
-    setInput("");
-    void requestReply(turn);
-  }
-
-  function editLastMessage() {
-    if (!pending || inFlight.current) return;
-    setInput(pending.messages.at(-1)?.content ?? "");
-    setMessages(pending.messages.slice(0, -1));
-    setPending(null);
-    setFailed(false);
-    editor.current?.focus();
-  }
-
-  function newChat() {
-    if (inFlight.current) return;
-    setMessages([]);
-    setPending(null);
-    setFailed(false);
-    setInput("");
-    editor.current?.focus();
-  }
+    setLoading(false);
+  };
 
   return (
-    <div className="workspace" data-mode={mode}>
-      <aside className="sidebar">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true">✦</span>
-          <div><strong>亲连</strong><span>KINLINK</span></div>
+    <main className="flex flex-col h-screen bg-gray-50 font-sans">
+      {/* 顶部导航 */}
+      <header className="bg-white shadow-sm py-4 px-6 flex justify-between items-center border-b">
+        <h1 className="text-xl font-bold text-gray-800 tracking-wide">
+          亲连 KinLink <span className="text-blue-500 font-normal text-sm ml-2">AI 陪伴模式</span>
+        </h1>
+        {/* 新增：设置按钮 */}
+        <button 
+          onClick={() => setShowSettings(!showSettings)}
+          className="text-sm text-gray-500 hover:text-blue-500 border px-3 py-1 rounded-md transition"
+        >
+          {showSettings ? "关闭设定" : "⚙️ 设定亲人性格"}
+        </button>
+      </header>
+
+      {/* 新增：自定义人设面板 */}
+      {showSettings && (
+        <div className="bg-blue-50 p-4 border-b">
+          <div className="max-w-3xl mx-auto">
+            <label className="block text-sm font-medium text-blue-800 mb-2">
+              在这里输入亲人的称呼、口头禅、性格（每次发消息都会生效）：
+            </label>
+            <textarea
+              className="w-full p-3 border border-blue-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-400 text-sm"
+              rows={3}
+              value={persona}
+              onChange={(e) => setPersona(e.target.value)}
+              placeholder="例如：你扮演我的爷爷，说话很慢，喜欢聊国家大事..."
+            />
+          </div>
         </div>
-        <nav aria-label="互动模式" className="mode-nav">
-          <button type="button" onClick={() => setMode("ai")} aria-current={mode === "ai" ? "page" : undefined}>
-            <span className="mode-icon" aria-hidden="true">✧</span><span>AI 陪伴</span>
-          </button>
-          <button type="button" onClick={() => setMode("family")} aria-current={mode === "family" ? "page" : undefined}>
-            <span className="mode-icon family-icon" aria-hidden="true">♡</span><span>真人直连</span>
-          </button>
-        </nav>
-        <span className="project">北京邮电大学 · 雏雁计划</span>
-      </aside>
+      )}
 
-      <main className="main">
-        <header className="topbar">
-          <strong>{mode === "ai" ? "AI 陪伴" : "真人直连"}</strong>
-          {mode === "ai" && <button type="button" className="quiet-button" aria-expanded={showSettings} aria-controls="persona-settings" onClick={() => setShowSettings(!showSettings)}>{showSettings ? "收起设置" : "陪伴风格"}</button>}
-        </header>
-
-        <div className="content">
-          <section className="hero" aria-labelledby="hero-title">
-            <div className="hero-copy">
-              <span className="hero-label">{mode === "ai" ? "AI 陪伴助手" : "家庭联系"}</span>
-              <h1 id="hero-title">{mode === "ai" ? "今天，想聊点什么？" : "给远方的一句话。"}</h1>
-              <p>{mode === "ai" ? "想家了，或者只是想说说今天，都可以从一句话开始。" : "和远方的家人相约，留一点时间说说近况。"}</p>
+      {/* 聊天记录区 */}
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6 w-full max-w-3xl mx-auto flex flex-col gap-4">
+        {messages.length === 0 && (
+          <div className="text-center text-gray-400 mt-20">
+            <p className="text-lg">你好呀，今天想聊点什么？</p >
+            <p className="text-sm mt-2">点击右上角可以随时改变我的性格设定哦</p >
+          </div>
+        )}
+        
+        {messages.map((msg, index) => (
+          <div key={index} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+            <div className={`max-w-[80%] rounded-2xl px-5 py-3 shadow-sm ${
+              msg.role === "user" 
+                ? "bg-blue-500 text-white rounded-br-none" 
+                : "bg-white text-gray-700 border border-gray-100 rounded-bl-none"
+            }`}>
+              {msg.content}
             </div>
-            <div className="orbit" aria-hidden="true"><span className="orb">{mode === "ai" ? "✧" : "♡"}</span></div>
-          </section>
+          </div>
+        ))}
+        {loading && (
+          <div className="flex justify-start">
+            <div className="bg-white border text-gray-400 rounded-2xl rounded-bl-none px-5 py-3 shadow-sm animate-pulse">
+              正在输入...
+            </div>
+          </div>
+        )}
+      </div>
 
-          {mode === "ai" ? (
-            <>
-              <section className="settings" id="persona-settings" hidden={!showSettings}>
-                <div className="section-title"><label htmlFor="persona">陪伴风格</label><button className="text-button" type="button" onClick={() => setPersona(defaultPersona)}>恢复默认</button></div>
-                <p id="persona-hint">可以写喜欢的称呼、语气或说话习惯。修改会在下一条新消息生效。</p>
-                <textarea id="persona" aria-describedby="persona-hint" rows={3} maxLength={600} value={persona} onChange={(event) => setPersona(event.target.value)} />
-              </section>
-
-              {messages.length === 0 && (
-                <section className="starters" aria-labelledby="starters-title">
-                  <h2 id="starters-title">从一句话开始</h2>
-                  <div className="starter-list">
-                    {starters.map(({icon, label, text}) => (
-                      <button type="button" key={label} onClick={() => { setInput(text); editor.current?.focus(); }}>
-                        <span className="starter-icon" aria-hidden="true">{icon}</span>{label}
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              <section className="chat" aria-labelledby="chat-title">
-                <div className="chat-top">
-                  <h2 id="chat-title">陪伴对话</h2>
-                  {messages.length > 0 && <button type="button" className="text-button" onClick={newChat} disabled={loading}>新对话</button>}
-                </div>
-                <div className="history" ref={history} role="log" aria-label="聊天消息" aria-live="polite">
-                  {messages.length === 0 && <p className="welcome">你好，我是亲连的 AI 陪伴助手。今天过得怎么样？</p>}
-                  {messages.map((message, index) => (
-                    <div key={index} className="message" data-role={message.role}>
-                      <span>{message.role === "user" ? "你" : "AI 陪伴助手"}</span>
-                      <p>{message.content}</p>
-                    </div>
-                  ))}
-                  {loading && <p className="feedback" role="status">AI 正在回复…</p>}
-                  {failed && pending && (
-                    <div className="error">
-                      <p role="alert">暂时没收到 AI 回复，可以重试或修改上一条消息。</p>
-                      <div className="error-actions">
-                        <button type="button" className="quiet-button" onClick={() => void requestReply(pending)}>重试</button>
-                        <button type="button" className="quiet-button" onClick={editLastMessage}>修改消息</button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-                <form ref={composer} className="composer" onSubmit={sendMessage}>
-                  <textarea
-                    aria-label="输入消息" aria-describedby="input-hint" ref={editor} rows={2} maxLength={2000} value={input}
-                    onChange={(event) => setInput(event.target.value)} placeholder="写下你想说的话…"
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
-                        event.preventDefault();
-                        composer.current?.requestSubmit();
-                      }
-                    }}
-                  />
-                  <button className="primary" type="submit" disabled={loading || Boolean(pending) || !input.trim()}>发送</button>
-                </form>
-              </section>
-              <p id="input-hint" className="hint">回复由 AI 生成。按 Enter 发送，Shift + Enter 换行。</p>
-            </>
-          ) : (
-            <section className="family-card" aria-labelledby="family-title">
-              <h2 id="family-title">家庭房间</h2>
-              <p>真人通信正在开发中。上线后，你可以在这里邀请家人进入同一个房间，实时发送文字消息。</p>
-              <button type="button" className="quiet-button" onClick={() => setMode("ai")}>返回 AI 陪伴</button>
-            </section>
-          )}
+      {/* 底部输入框 */}
+      <div className="bg-white border-t p-4 w-full">
+        <div className="max-w-3xl mx-auto flex gap-3">
+          <input
+            className="flex-1 bg-gray-100 rounded-full px-6 py-3 outline-none focus:ring-2 focus:ring-blue-400 transition"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && sendMessage()}
+            placeholder="输入你想说的话..."
+          />
+          <button
+            className="bg-blue-500 hover:bg-blue-600 text-white px-8 py-3 rounded-full font-medium transition disabled:opacity-50 shadow-md shadow-blue-200"
+            onClick={sendMessage}
+            disabled={loading}
+          >
+            发送
+          </button>
         </div>
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }
-

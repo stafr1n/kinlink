@@ -8,18 +8,24 @@ const openai = new OpenAI({
 
 export async function POST(req: Request) {
   try {
-    // 现在我们要同时接收 messages（聊天记录）和 persona（用户设定的亲人性格）
-    const { messages, persona } = await req.json();
+    // 接收前端传来的聊天记录、人设和当前时间
+    const { messages, persona, currentTime } = await req.json();
 
-    // 如果用户没填，就给个默认的
-    const defaultPersona = "你是一个贴心的家人，说话语气温暖自然。";
+    const defaultPersona = "你是一个贴心的家人。";
     
-    // 动态使用用户设定的性格
+    // 环境感知：让 AI 知道现在几点，从而触发关心
+    const timePrompt = `\n【环境信息】现在的时间是：${currentTime}。请根据你扮演的角色（是长辈、儿女、还是伴侣），结合这个时间点自然地关心对方。比如：深夜长辈会催睡觉，伴侣会问怎么还不下班，儿女会说想你了。`;
+    
+    // 聊天规则：限制字数，口语化，避免机器味
+    const stylePrompt = `\n【聊天规则】你的回复必须非常口语化、简短（尽量控制在30-50字以内），像微信聊天一样。绝对不要用“首先、其次”或者列点回复，不要像个客服机器人。请严格遵循用户设定的角色。`;
+
+    // 拼装最终的系统提示词
     const systemPrompt = {
       role: "system",
-      content: persona || defaultPersona
+      content: `${persona || defaultPersona}\n${timePrompt}\n${stylePrompt}`
     };
 
+    // 呼叫 DeepSeek
     const response = await openai.chat.completions.create({
       model: "deepseek-chat",
       messages: [systemPrompt, ...messages],

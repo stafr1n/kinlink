@@ -17,7 +17,7 @@ export default function Home() {
   const [showSettings, setShowSettings] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // 用于自动滚动到底部
+  // 自动滚动到底部
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -54,6 +54,7 @@ export default function Home() {
     loadPersona();
   }, [session]);
 
+  // 处理登录/注册
   const handleAuth = async () => {
     setAuthError("");
     setAuthLoading(true);
@@ -72,6 +73,7 @@ export default function Home() {
     setAuthLoading(false);
   };
 
+  // 保存设定
   const savePersonaToDB = async () => {
     setSaving(true);
     const { data } = await supabase.from('profiles').select('id').eq('user_id', session.user.id).single();
@@ -90,17 +92,26 @@ export default function Home() {
     else alert("🎉 设定已永久保存到云端！");
   };
 
+  // 发送消息（包含时间获取）
   const sendMessage = async () => {
     if (!input.trim() || loading) return;
     const newMessages = [...messages, { role: "user", content: input }];
     setMessages(newMessages);
     setInput("");
     setLoading(true);
+
+    // 获取当前的本地时间和星期
+    const now = new Date();
+    const timeString = now.toLocaleString('zh-CN', { 
+      weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' 
+    });
+
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: newMessages, persona }),
+        // 发送时把 timeString 一起传给后端
+        body: JSON.stringify({ messages: newMessages, persona, currentTime: timeString }),
       });
       const data = await res.json();
       setMessages([...newMessages, { role: "assistant", content: data.reply }]);
@@ -110,15 +121,13 @@ export default function Home() {
     setLoading(false);
   };
 
-  // ================= 渲染：登录/注册界面 =================
+  // ================= 渲染：登录界面 =================
   if (!session) {
     return (
       <main className="flex flex-col h-screen items-center justify-center relative overflow-hidden bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50">
-        {/* 背景光晕装饰 */}
         <div className="absolute top-[-10%] left-[-10%] w-96 h-96 bg-blue-300 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-blob"></div>
         <div className="absolute top-[20%] right-[-10%] w-96 h-96 bg-purple-300 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-blob animation-delay-2000"></div>
 
-        {/* 毛玻璃登录卡片 */}
         <div className="relative z-10 bg-white/70 backdrop-blur-xl p-10 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/50 w-full max-w-md mx-4">
           <div className="text-center mb-8">
             <h1 className="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600 mb-2">
@@ -163,7 +172,6 @@ export default function Home() {
   // ================= 渲染：聊天界面 =================
   return (
     <main className="flex flex-col h-screen bg-gradient-to-b from-blue-50/50 to-indigo-50/50 font-sans">
-      {/* 悬浮毛玻璃顶栏 */}
       <header className="sticky top-0 z-20 bg-white/70 backdrop-blur-md border-b border-white/40 shadow-sm px-6 py-4 flex justify-between items-center">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-500 to-indigo-500 flex items-center justify-center text-white font-bold shadow-md">
@@ -193,7 +201,6 @@ export default function Home() {
         </div>
       </header>
 
-      {/* 展开的设置面板 */}
       {showSettings && (
         <div className="bg-white/80 backdrop-blur-md border-b border-gray-100 p-4 shadow-inner animate-in slide-in-from-top-2">
           <div className="max-w-3xl mx-auto">
@@ -205,7 +212,7 @@ export default function Home() {
               rows={3}
               value={persona}
               onChange={(e) => setPersona(e.target.value)}
-              placeholder="例如：你是我的外婆，说话很慈祥，喜欢叫我小名..."
+              placeholder="例如：你是我的外婆，说话很慈祥..."
             />
             <div className="flex justify-end mt-3">
               <button 
@@ -220,7 +227,6 @@ export default function Home() {
         </div>
       )}
 
-      {/* 聊天记录区域 */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 w-full max-w-3xl mx-auto flex flex-col gap-6 scroll-smooth">
         {messages.length === 0 && (
           <div className="flex flex-col items-center justify-center h-full text-gray-400 opacity-70">
@@ -247,7 +253,6 @@ export default function Home() {
           </div>
         ))}
 
-        {/* 正在输入动画 */}
         {loading && (
           <div className="flex gap-3 justify-start">
             <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-indigo-500 flex-shrink-0 flex items-center justify-center text-white text-xs shadow-sm">AI</div>
@@ -261,7 +266,6 @@ export default function Home() {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* 底部悬浮输入框 */}
       <div className="w-full bg-gradient-to-t from-white via-white to-transparent pb-6 pt-2 px-4">
         <div className="max-w-3xl mx-auto relative flex items-center">
           <input

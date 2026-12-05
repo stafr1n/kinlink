@@ -1,13 +1,14 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "../lib/supabase";
 
 export default function Home() {
   const [session, setSession] = useState<any>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [isLogin, setIsLogin] = useState(true); // 切换登录/注册
+  const [isLogin, setIsLogin] = useState(true);
   const [authError, setAuthError] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
 
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<{ role: string; content: string }[]>([]);
@@ -16,7 +17,16 @@ export default function Home() {
   const [showSettings, setShowSettings] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // 1. 监听登录状态
+  // 用于自动滚动到底部
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages, loading]);
+
+  // 监听登录状态
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
@@ -27,14 +37,14 @@ export default function Home() {
     return () => subscription.unsubscribe();
   }, []);
 
-  // 2. 登录后加载该用户的专属设定
+  // 加载用户专属设定
   useEffect(() => {
     if (!session) return;
     async function loadPersona() {
       const { data } = await supabase
         .from('profiles')
         .select('persona_prompt')
-        .eq('user_id', session.user.id) // 关键：只查自己的
+        .eq('user_id', session.user.id)
         .single();
       
       if (data && data.persona_prompt) {
@@ -44,9 +54,9 @@ export default function Home() {
     loadPersona();
   }, [session]);
 
-  // 3. 处理登录/注册
   const handleAuth = async () => {
     setAuthError("");
+    setAuthLoading(true);
     try {
       if (isLogin) {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -54,17 +64,16 @@ export default function Home() {
       } else {
         const { error } = await supabase.auth.signUp({ email, password });
         if (error) throw error;
-        alert("注册成功！已自动登录。");
+        alert("注册成功！如开启了邮箱验证，请去邮箱确认。");
       }
     } catch (error: any) {
       setAuthError(error.message);
     }
+    setAuthLoading(false);
   };
 
-  // 4. 保存设定到数据库
   const savePersonaToDB = async () => {
     setSaving(true);
-    // 检查之前有没有存过，有就更新，没有就插入
     const { data } = await supabase.from('profiles').select('id').eq('user_id', session.user.id).single();
     
     let error;
@@ -82,7 +91,7 @@ export default function Home() {
   };
 
   const sendMessage = async () => {
-    if (!input.trim()) return;
+    if (!input.trim() || loading) return;
     const newMessages = [...messages, { role: "user", content: input }];
     setMessages(newMessages);
     setInput("");
@@ -101,120 +110,179 @@ export default function Home() {
     setLoading(false);
   };
 
-  // === 页面渲染 ===
-
-  // 如果没登录，显示登录/注册框
+  // ================= 渲染：登录/注册界面 =================
   if (!session) {
     return (
-      <main className="flex flex-col h-screen items-center justify-center bg-gray-50">
-        <div className="bg-white p-8 rounded-xl shadow-lg w-96">
-          <h1 className="text-2xl font-bold text-center mb-6">亲连 KinLink</h1>
-          {authError && <div className="text-red-500 text-sm mb-4">{authError}</div>}
-          <input 
-            type="email" placeholder="邮箱" 
-            className="w-full border p-3 rounded mb-3" 
-            value={email} onChange={(e) => setEmail(e.target.value)} 
-          />
-          <input 
-            type="password" placeholder="密码" 
-            className="w-full border p-3 rounded mb-4" 
-            value={password} onChange={(e) => setPassword(e.target.value)} 
-          />
-          <button 
-            onClick={handleAuth} 
-            className="w-full bg-blue-500 text-white p-3 rounded font-bold mb-3"
-          >
-            {isLogin ? "登录" : "注册新账号"}
-          </button>
+      <main className="flex flex-col h-screen items-center justify-center relative overflow-hidden bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50">
+        {/* 背景光晕装饰 */}
+        <div className="absolute top-[-10%] left-[-10%] w-96 h-96 bg-blue-300 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-blob"></div>
+        <div className="absolute top-[20%] right-[-10%] w-96 h-96 bg-purple-300 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-blob animation-delay-2000"></div>
+
+        {/* 毛玻璃登录卡片 */}
+        <div className="relative z-10 bg-white/70 backdrop-blur-xl p-10 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/50 w-full max-w-md mx-4">
+          <div className="text-center mb-8">
+            <h1 className="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600 mb-2">
+              亲连 KinLink
+            </h1>
+            <p className="text-gray-500 text-sm">让距离不再是亲情的阻碍</p >
+          </div>
+          
+          {authError && <div className="bg-red-50 text-red-500 text-sm p-3 rounded-lg mb-4 text-center">{authError}</div>}
+          
+          <div className="space-y-4">
+            <input 
+              type="email" placeholder="请输入邮箱" 
+              className="w-full bg-white/50 border border-gray-200 p-4 rounded-xl outline-none focus:ring-2 focus:ring-blue-400 focus:bg-white transition-all" 
+              value={email} onChange={(e) => setEmail(e.target.value)} 
+            />
+            <input 
+              type="password" placeholder="请输入密码" 
+              className="w-full bg-white/50 border border-gray-200 p-4 rounded-xl outline-none focus:ring-2 focus:ring-blue-400 focus:bg-white transition-all" 
+              value={password} onChange={(e) => setPassword(e.target.value)} 
+            />
+            <button 
+              onClick={handleAuth} 
+              disabled={authLoading}
+              className="w-full bg-gradient-to-r from-blue-500 to-indigo-500 hover:from-blue-600 hover:to-indigo-600 text-white p-4 rounded-xl font-bold shadow-lg shadow-blue-500/30 transition-all active:scale-[0.98] disabled:opacity-70"
+            >
+              {authLoading ? "处理中..." : (isLogin ? "立即登录" : "注册新账号")}
+            </button>
+          </div>
+          
           <p 
-            className="text-center text-sm text-blue-500 cursor-pointer" 
+            className="text-center text-sm text-gray-500 mt-6 cursor-pointer hover:text-blue-500 transition-colors" 
             onClick={() => setIsLogin(!isLogin)}
           >
-            {isLogin ? "没有账号？去注册" : "已有账号？去登录"}
+            {isLogin ? "还没有账号？点击注册" : "已有账号？返回登录"}
           </p >
         </div>
       </main>
     );
   }
 
-  // 如果登录了，显示聊天界面
+  // ================= 渲染：聊天界面 =================
   return (
-    <main className="flex flex-col h-screen bg-gray-50 font-sans">
-      <header className="bg-white shadow-sm py-4 px-6 flex justify-between items-center border-b">
-        <h1 className="text-xl font-bold text-gray-800 tracking-wide">
-          亲连 KinLink <span className="text-blue-500 font-normal text-sm ml-2">{session.user.email}</span>
-        </h1>
-        <div className="flex gap-3">
+    <main className="flex flex-col h-screen bg-gradient-to-b from-blue-50/50 to-indigo-50/50 font-sans">
+      {/* 悬浮毛玻璃顶栏 */}
+      <header className="sticky top-0 z-20 bg-white/70 backdrop-blur-md border-b border-white/40 shadow-sm px-6 py-4 flex justify-between items-center">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-500 to-indigo-500 flex items-center justify-center text-white font-bold shadow-md">
+            AI
+          </div>
+          <div>
+            <h1 className="text-lg font-bold text-gray-800">亲连 KinLink</h1>
+            <p className="text-xs text-gray-500">{session.user.email}</p >
+          </div>
+        </div>
+        
+        <div className="flex gap-2">
           <button 
             onClick={() => setShowSettings(!showSettings)}
-            className="text-sm text-gray-500 hover:text-blue-500 border px-3 py-1 rounded-md transition"
+            className={`text-sm px-4 py-2 rounded-full transition-all flex items-center gap-2 ${
+              showSettings ? "bg-blue-100 text-blue-600" : "bg-white text-gray-600 hover:bg-gray-50 shadow-sm border border-gray-100"
+            }`}
           >
-            ⚙️ 设定亲人性格
+            ⚙️ <span className="hidden sm:inline">亲人设定</span>
           </button>
           <button 
             onClick={() => supabase.auth.signOut()}
-            className="text-sm text-red-400 hover:text-red-600 border border-red-200 px-3 py-1 rounded-md transition"
+            className="text-sm px-4 py-2 rounded-full bg-white text-red-500 shadow-sm border border-gray-100 hover:bg-red-50 transition-all"
           >
-            退出登录
+            退出
           </button>
         </div>
       </header>
 
+      {/* 展开的设置面板 */}
       {showSettings && (
-        <div className="bg-blue-50 p-4 border-b">
+        <div className="bg-white/80 backdrop-blur-md border-b border-gray-100 p-4 shadow-inner animate-in slide-in-from-top-2">
           <div className="max-w-3xl mx-auto">
+            <label className="block text-xs font-semibold text-gray-500 mb-2 uppercase tracking-wide">
+              修改亲人的性格与口吻 (保存后永久生效)
+            </label>
             <textarea
-              className="w-full p-3 border border-blue-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-400 text-sm"
+              className="w-full p-4 bg-gray-50/50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-400 text-sm resize-none transition-all"
               rows={3}
               value={persona}
               onChange={(e) => setPersona(e.target.value)}
+              placeholder="例如：你是我的外婆，说话很慈祥，喜欢叫我小名..."
             />
-            <button 
-              onClick={savePersonaToDB}
-              disabled={saving}
-              className="mt-3 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm transition disabled:opacity-50"
-            >
-              {saving ? "保存中..." : "💾 保存设定到云端"}
-            </button>
+            <div className="flex justify-end mt-3">
+              <button 
+                onClick={savePersonaToDB}
+                disabled={saving}
+                className="bg-gray-900 hover:bg-black text-white px-6 py-2 rounded-lg text-sm font-medium transition-all active:scale-95 disabled:opacity-50"
+              >
+                {saving ? "保存中..." : "💾 保存设定"}
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6 w-full max-w-3xl mx-auto flex flex-col gap-4">
+      {/* 聊天记录区域 */}
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6 w-full max-w-3xl mx-auto flex flex-col gap-6 scroll-smooth">
         {messages.length === 0 && (
-          <div className="text-center text-gray-400 mt-20">
-            <p className="text-lg">你好呀，今天想聊点什么？</p >
+          <div className="flex flex-col items-center justify-center h-full text-gray-400 opacity-70">
+            <div className="w-20 h-20 bg-white rounded-full flex items-center justify-center shadow-sm mb-4">
+              <span className="text-3xl">👋</span>
+            </div>
+            <p className="text-lg font-medium">你好呀，今天想聊点什么？</p >
+            <p className="text-sm mt-1">去右上角设定一下我，我会更像你的家人</p >
           </div>
         )}
         
         {messages.map((msg, index) => (
-          <div key={index} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-            <div className={`max-w-[80%] rounded-2xl px-5 py-3 shadow-sm ${
-              msg.role === "user" ? "bg-blue-500 text-white rounded-br-none" : "bg-white text-gray-700 border border-gray-100 rounded-bl-none"
+          <div key={index} className={`flex gap-3 ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+            {msg.role === "assistant" && (
+              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-indigo-500 flex-shrink-0 flex items-center justify-center text-white text-xs shadow-sm">AI</div>
+            )}
+            <div className={`max-w-[75%] rounded-2xl px-5 py-3.5 shadow-sm text-[15px] leading-relaxed ${
+              msg.role === "user" 
+                ? "bg-gradient-to-r from-blue-500 to-indigo-500 text-white rounded-br-sm" 
+                : "bg-white/80 backdrop-blur-sm border border-white/50 text-gray-700 rounded-bl-sm"
             }`}>
               {msg.content}
             </div>
           </div>
         ))}
+
+        {/* 正在输入动画 */}
+        {loading && (
+          <div className="flex gap-3 justify-start">
+            <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-indigo-500 flex-shrink-0 flex items-center justify-center text-white text-xs shadow-sm">AI</div>
+            <div className="bg-white/80 backdrop-blur-sm border border-white/50 rounded-2xl rounded-bl-sm px-5 py-4 shadow-sm flex items-center gap-1">
+              <div className="w-1.5 h-1.5 bg-blue-400 rounded-full animate-bounce [animation-delay:-0.3s]"></div>
+              <div className="w-1.5 h-1.5 bg-blue-400 rounded-full animate-bounce [animation-delay:-0.15s]"></div>
+              <div className="w-1.5 h-1.5 bg-blue-400 rounded-full animate-bounce"></div>
+            </div>
+          </div>
+        )}
+        <div ref={messagesEndRef} />
       </div>
 
-      <div className="bg-white border-t p-4 w-full">
-        <div className="max-w-3xl mx-auto flex gap-3">
+      {/* 底部悬浮输入框 */}
+      <div className="w-full bg-gradient-to-t from-white via-white to-transparent pb-6 pt-2 px-4">
+        <div className="max-w-3xl mx-auto relative flex items-center">
           <input
-            className="flex-1 bg-gray-100 rounded-full px-6 py-3 outline-none focus:ring-2 focus:ring-blue-400 transition"
+            className="w-full bg-white/90 backdrop-blur-xl border border-gray-200 shadow-[0_8px_30px_rgb(0,0,0,0.06)] rounded-full pl-6 pr-16 py-4 outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all text-gray-700 placeholder-gray-400"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && sendMessage()}
             placeholder="输入你想说的话..."
+            disabled={loading}
           />
           <button
-            className="bg-blue-500 hover:bg-blue-600 text-white px-8 py-3 rounded-full font-medium transition disabled:opacity-50"
+            className="absolute right-2 top-2 bottom-2 bg-gray-900 hover:bg-black text-white w-12 h-12 rounded-full flex items-center justify-center transition-all disabled:opacity-50 disabled:hover:bg-gray-900 active:scale-90"
             onClick={sendMessage}
-            disabled={loading}
+            disabled={loading || !input.trim()}
           >
-            发送
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5 ml-1">
+              <path d="M3.478 2.404a.75.75 0 00-.926.941l2.432 7.905H13.5a.75.75 0 010 1.5H4.984l-2.432 7.905a.75.75 0 00.926.94 60.519 60.519 0 0018.445-8.986.75.75 0 000-1.218A60.517 60.517 0 003.478 2.404z" />
+            </svg>
           </button>
         </div>
+        <p className="text-center text-[11px] text-gray-400 mt-3 font-medium">KinLink AI 可能会犯错，请把它当成辅助陪伴工具。</p >
       </div>
     </main>
   );

@@ -14,9 +14,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "聊天记录为空" }, { status: 400 });
     }
 
-    // 这是一个专门用来“做阅读理解”的系统提示词
+    // 修复：在 role 后面加上 as const，告诉 TypeScript 这是字面量
     const systemPrompt = {
-      role: "system",
+      role: "system" as const,
       content: `你是一个极其敏锐的性格分析师。请阅读用户提供的聊天记录，提炼出记录中“对方（亲人/朋友）”的聊天特征。
       
       你必须输出一段直接可以当做AI提示词的文字（以“你现在扮演...”开头）。
@@ -28,9 +28,15 @@ export async function POST(req: Request) {
       要求：字数控制在150字以内，语言要精炼准确，直接输出结果，不要有任何多余的废话。`
     };
 
+    // 修复：同样给 role 加上 as const
+    const userMessage = {
+      role: "user" as const,
+      content: chatLog,
+    };
+
     const response = await openai.chat.completions.create({
       model: "deepseek-chat",
-      messages: [systemPrompt, { role: "user", content: chatLog }],
+      messages: [systemPrompt, userMessage],
     });
 
     return NextResponse.json({ persona: response.choices[0].message.content });

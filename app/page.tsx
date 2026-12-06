@@ -43,8 +43,15 @@ export default function Home() {
   
   const [searchCode, setSearchCode] = useState("");
   const [saving, setSaving] = useState(false);
-  const [extracting, setExtracting] = useState(false);
+  
+  // 提取状态和记录
   const [chatLog, setChatLog] = useState("");
+  const [friendChatLog, setFriendChatLog] = useState("");
+  const [myChatLog, setMyChatLog] = useState(""); // 新增：我的AI提取记录
+  
+  const [extracting, setExtracting] = useState(false);
+  const [extractingFriend, setExtractingFriend] = useState(false);
+  const [extractingMy, setExtractingMy] = useState(false); // 新增：我的AI提取状态
   
   // === 统一的三套表单结构（包含全部字段和“其他”） ===
   const [formData, setFormData] = useState({
@@ -61,9 +68,6 @@ export default function Home() {
     name: "", relation: "平辈/朋友", gender: "", zodiac: "", 
     callYou: "", catchphrase: "", comfort: "", memory: "", other: ""
   });
-
-  const [friendChatLog, setFriendChatLog] = useState("");
-  const [extractingFriend, setExtractingFriend] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const channelRef = useRef<any>(null);
@@ -205,12 +209,11 @@ export default function Home() {
         setMessages(prev => [...prev, { role: 'user', content: msgContent, isMe: true }]); 
         setLoading(true);
         
-        // 拉取真人历史
         const { data: historyData } = await supabase.from('direct_messages').select('*')
           .or(`and(sender_id.eq.${session.user.id},receiver_id.eq.${activeChat.data.user_id}),and(sender_id.eq.${activeChat.data.user_id},receiver_id.eq.${session.user.id})`)
           .order('created_at').limit(20); 
 
-        let contextMessages: { role: string; content: string }[] = []; // 👈 改成这样
+        let contextMessages: { role: string; content: string }[] = [];
         if (historyData) {
           contextMessages = historyData.map(m => ({
             role: m.sender_id === session.user.id ? 'user' : 'assistant',
@@ -249,6 +252,7 @@ export default function Home() {
     setAuthLoading(false);
   };
 
+  // === 3.1 提取函数 ===
   const handleExtract = async () => {
     if (!chatLog.trim()) return alert("请先粘贴聊天记录！");
     setExtracting(true);
@@ -256,6 +260,24 @@ export default function Home() {
     const data = await res.json();
     if (data.persona) { setFormData(prev => ({ ...prev, catchphrase: data.persona })); alert("🎉 提取成功！已填入表单。"); }
     setExtracting(false);
+  };
+
+  const handleExtractFriend = async () => {
+    if (!friendChatLog.trim()) return alert("请先粘贴聊天记录！");
+    setExtractingFriend(true);
+    const res = await fetch("/api/extract", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatLog: friendChatLog }) });
+    const data = await res.json();
+    if (data.persona) { setFriendAiForm(prev => ({ ...prev, catchphrase: data.persona })); alert("🎉 提取成功！已填入表单。"); }
+    setExtractingFriend(false);
+  };
+
+  const handleExtractMy = async () => {
+    if (!myChatLog.trim()) return alert("请先粘贴聊天记录！");
+    setExtractingMy(true);
+    const res = await fetch("/api/extract", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatLog: myChatLog }) });
+    const data = await res.json();
+    if (data.persona) { setMyAiForm(prev => ({ ...prev, catchphrase: data.persona })); alert("🎉 提取成功！已填入表单。"); }
+    setExtractingMy(false);
   };
 
   const saveCharacter = async () => {
@@ -364,10 +386,10 @@ export default function Home() {
           {authError && <div className="bg-red-50 text-red-500 text-sm p-3 rounded-lg mb-6 text-center border border-red-100">{authError}</div>}
           
           <div className="space-y-4">
-            <input type="email" placeholder="请输入邮箱地址" className="w-full bg-gray-50/50 border border-gray-200 p-4 rounded-xl outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 focus:bg-white transition-all text-sm" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <input type="password" placeholder="请输入密码" className="w-full bg-gray-50/50 border border-gray-200 p-4 rounded-xl outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 focus:bg-white transition-all text-sm" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <input type="email" placeholder="请输入邮箱地址" className="w-full bg-gray-50/50 border border-gray-200 p-4 rounded-xl outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input type="password" placeholder="请输入密码" className="w-full bg-gray-50/50 border border-gray-200 p-4 rounded-xl outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" value={password} onChange={(e) => setPassword(e.target.value)} />
             {!isLogin && (
-              <input type="password" placeholder="请再次确认密码" className="w-full bg-gray-50/50 border border-gray-200 p-4 rounded-xl outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 focus:bg-white transition-all text-sm" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+              <input type="password" placeholder="请再次确认密码" className="w-full bg-gray-50/50 border border-gray-200 p-4 rounded-xl outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
             )}
             <button onClick={handleAuth} disabled={authLoading} className="w-full bg-blue-600 hover:bg-blue-700 text-white p-4 rounded-xl font-bold transition-all shadow-lg shadow-blue-500/30 active:scale-[0.98]">
               {authLoading ? "处理中..." : (isLogin ? "进入星海" : "注册新账号")}
@@ -425,7 +447,6 @@ export default function Home() {
           </div>
         </div>
 
-        {/* 关于产品 & 关于我们 弹窗保持原样即可，为了篇幅不重复占用字数，这里直接用原版代码即可，你在你本地文件里不要删它们 */}
         {showAboutProduct && (
           <div className="fixed inset-0 bg-black/30 backdrop-blur-md flex items-center justify-center z-50 p-4">
             <div className="bg-white rounded-[2rem] p-6 md:p-8 max-w-lg w-full shadow-2xl relative animate-in zoom-in-95 max-h-[85vh] overflow-y-auto">
@@ -638,7 +659,7 @@ export default function Home() {
             <div className="p-3 md:p-5 bg-white/60 backdrop-blur-md border-t border-gray-100 pb-safe">
               <div className="flex gap-2 md:gap-3 max-w-4xl mx-auto">
                 <input 
-                  className="flex-1 bg-white border border-gray-200 p-3 md:p-4 rounded-xl md:rounded-2xl outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-blue-400 transition-all text-sm shadow-sm placeholder-gray-400" 
+                  className="flex-1 bg-white border border-gray-200 p-3 md:p-4 rounded-xl md:rounded-2xl outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-blue-400 transition-all text-sm shadow-sm text-gray-900 placeholder-gray-500" 
                   placeholder={chatMode === 'ai' && activeChat.type === 'friend' ? `AI 代聊中...` : `对 ${activeChat.data.name || activeChat.data.display_name} 说点什么...`} 
                   value={input} 
                   onChange={e => setInput(e.target.value)} 
@@ -666,7 +687,7 @@ export default function Home() {
         <div className="fixed inset-0 bg-black/30 backdrop-blur-md flex items-center justify-center z-50 p-4 animate-in fade-in">
           <div className="bg-white p-6 md:p-8 rounded-[2rem] w-full max-w-sm shadow-2xl animate-in zoom-in-95">
             <h2 className="text-xl font-bold mb-4 md:mb-6 text-center text-gray-800">添加新羁绊</h2>
-            <input className="w-full border border-gray-200 p-3 md:p-4 rounded-xl mb-4 md:mb-6 text-center tracking-widest text-xl md:text-2xl font-bold text-gray-700 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-400" placeholder="输入 6 位 ID" value={searchCode} onChange={e => setSearchCode(e.target.value)} maxLength={6} />
+            <input className="w-full border border-gray-200 p-3 md:p-4 rounded-xl mb-4 md:mb-6 text-center tracking-widest text-xl md:text-2xl font-bold text-gray-900 bg-gray-50 outline-none focus:ring-2 focus:ring-blue-400 placeholder-gray-400" placeholder="输入 6 位 ID" value={searchCode} onChange={e => setSearchCode(e.target.value)} maxLength={6} />
             <div className="flex gap-2 md:gap-3">
               <button onClick={() => setShowAddFriend(false)} className="flex-1 py-2.5 md:py-3 bg-gray-100 text-gray-600 rounded-xl font-bold hover:bg-gray-200 transition-colors">取消</button>
               <button onClick={sendFriendRequest} className="flex-1 py-2.5 md:py-3 bg-blue-600 text-white rounded-xl font-bold shadow-lg shadow-blue-500/30 hover:bg-blue-700 transition-colors">发送申请</button>
@@ -684,18 +705,24 @@ export default function Home() {
             </h2>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-5 mb-5 md:mb-6">
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">姓名/称呼*</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-purple-400 focus:bg-white transition-all text-sm" value={friendAiForm.name} onChange={e => setFriendAiForm({...friendAiForm, name: e.target.value})} /></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">关系</label><select className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-purple-400 focus:bg-white transition-all text-sm" value={friendAiForm.relation} onChange={e => setFriendAiForm({...friendAiForm, relation: e.target.value})}><option>长辈</option><option>伴侣</option><option>子女</option><option>平辈/朋友</option></select></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">性别</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-purple-400 focus:bg-white transition-all text-sm" placeholder="男/女" value={friendAiForm.gender} onChange={e => setFriendAiForm({...friendAiForm, gender: e.target.value})} /></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">星座</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-purple-400 focus:bg-white transition-all text-sm" placeholder="如：狮子座" value={friendAiForm.zodiac} onChange={e => setFriendAiForm({...friendAiForm, zodiac: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">姓名/称呼*</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-purple-400 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" value={friendAiForm.name} onChange={e => setFriendAiForm({...friendAiForm, name: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">关系</label><select className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-purple-400 focus:bg-white transition-all text-sm text-gray-900" value={friendAiForm.relation} onChange={e => setFriendAiForm({...friendAiForm, relation: e.target.value})}><option>长辈</option><option>伴侣</option><option>子女</option><option>平辈/朋友</option></select></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">性别</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-purple-400 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" placeholder="男/女" value={friendAiForm.gender} onChange={e => setFriendAiForm({...friendAiForm, gender: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">星座</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-purple-400 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" placeholder="如：狮子座" value={friendAiForm.zodiac} onChange={e => setFriendAiForm({...friendAiForm, zodiac: e.target.value})} /></div>
             </div>
 
             <div className="space-y-3 md:space-y-5 mb-6 md:mb-8">
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">Ta 怎么称呼你？</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-purple-400 focus:bg-white transition-all text-sm" placeholder="如：大哥、宝子" value={friendAiForm.callYou} onChange={e => setFriendAiForm({...friendAiForm, callYou: e.target.value})} /></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">说话风格/口头禅？</label><textarea className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-purple-400 focus:bg-white transition-all resize-none text-sm" rows={2} placeholder="如：说话很贱，喜欢发狗头表情" value={friendAiForm.catchphrase} onChange={e => setFriendAiForm({...friendAiForm, catchphrase: e.target.value})} /></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">别人难过时，怎么安慰？</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-purple-400 focus:bg-white transition-all text-sm" placeholder="如：别废话，直接上号" value={friendAiForm.comfort} onChange={e => setFriendAiForm({...friendAiForm, comfort: e.target.value})} /></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">专属回忆</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-purple-400 focus:bg-white transition-all text-sm" placeholder="如：一起通宵打过 CS2" value={friendAiForm.memory} onChange={e => setFriendAiForm({...friendAiForm, memory: e.target.value})} /></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">其他（自由言说）</label><textarea className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-purple-400 focus:bg-white transition-all resize-none text-sm" rows={2} placeholder="其他任何想补充的设定..." value={friendAiForm.other} onChange={e => setFriendAiForm({...friendAiForm, other: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">Ta 怎么称呼你？</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-purple-400 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" placeholder="如：大哥、宝子" value={friendAiForm.callYou} onChange={e => setFriendAiForm({...friendAiForm, callYou: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">说话风格/口头禅？</label><textarea className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-purple-400 focus:bg-white transition-all resize-none text-sm text-gray-900 placeholder-gray-500" rows={2} placeholder="如：说话很贱，喜欢发狗头表情" value={friendAiForm.catchphrase} onChange={e => setFriendAiForm({...friendAiForm, catchphrase: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">别人难过时，怎么安慰？</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-purple-400 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" placeholder="如：别废话，直接上号" value={friendAiForm.comfort} onChange={e => setFriendAiForm({...friendAiForm, comfort: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">专属回忆</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-purple-400 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" placeholder="如：一起通宵打过 CS2" value={friendAiForm.memory} onChange={e => setFriendAiForm({...friendAiForm, memory: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">其他（自由言说）</label><textarea className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-purple-400 focus:bg-white transition-all resize-none text-sm text-gray-900 placeholder-gray-500" rows={2} placeholder="其他任何想补充的设定..." value={friendAiForm.other} onChange={e => setFriendAiForm({...friendAiForm, other: e.target.value})} /></div>
+            </div>
+
+            <div className="bg-purple-50/50 p-4 md:p-5 rounded-2xl border border-purple-100 mb-6 md:mb-8">
+              <label className="text-xs font-bold text-purple-600 block mb-2 md:mb-3 flex items-center gap-1"><span className="text-base">🪄</span> 一键提取</label>
+              <textarea className="w-full border border-purple-200 p-2.5 md:p-3 rounded-xl mb-2 md:mb-3 outline-none focus:ring-2 focus:ring-purple-400/50 bg-white text-sm text-gray-900 placeholder-gray-500" rows={2} value={friendChatLog} onChange={e => setFriendChatLog(e.target.value)} placeholder="粘贴和这个好友的微信聊天记录..." />
+              <button onClick={handleExtractFriend} disabled={extractingFriend} className="bg-purple-600 hover:bg-purple-700 text-white px-4 md:px-5 py-2 md:py-2.5 rounded-xl text-xs md:text-sm font-bold shadow-md transition-colors disabled:opacity-50">{extractingFriend ? "正在分析..." : "一键提取"}</button>
             </div>
 
             <div className="flex justify-end gap-2 md:gap-3 mt-4">
@@ -706,7 +733,7 @@ export default function Home() {
         </div>
       )}
 
-      {/* 弹窗：设定我的 AI (全字段完全体) */}
+      {/* 弹窗：设定我的 AI (全字段完全体 + 一键提取) */}
       {showMyAI && (
         <div className="fixed inset-0 bg-black/30 backdrop-blur-md flex items-center justify-center z-50 p-2 md:p-4 animate-in fade-in">
           <div className="bg-white rounded-3xl md:rounded-[2rem] w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 md:p-8 shadow-2xl animate-in zoom-in-95">
@@ -716,18 +743,24 @@ export default function Home() {
             <p className="text-xs text-gray-500 mb-4">设定后，当好友与你进行 AI 代聊时，将会使用你的这套性格。</p>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-5 mb-5 md:mb-6">
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">我的称呼*</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm" value={myAiForm.name} onChange={e => setMyAiForm({...myAiForm, name: e.target.value})} /></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">关系</label><select className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm" value={myAiForm.relation} onChange={e => setMyAiForm({...myAiForm, relation: e.target.value})}><option>平辈/朋友</option><option>长辈</option><option>伴侣</option><option>子女</option></select></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">性别</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm" placeholder="男/女" value={myAiForm.gender} onChange={e => setMyAiForm({...myAiForm, gender: e.target.value})} /></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">星座</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm" placeholder="如：狮子座" value={myAiForm.zodiac} onChange={e => setMyAiForm({...myAiForm, zodiac: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">我的称呼*</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" value={myAiForm.name} onChange={e => setMyAiForm({...myAiForm, name: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">关系</label><select className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm text-gray-900" value={myAiForm.relation} onChange={e => setMyAiForm({...myAiForm, relation: e.target.value})}><option>平辈/朋友</option><option>长辈</option><option>伴侣</option><option>子女</option></select></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">性别</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" placeholder="男/女" value={myAiForm.gender} onChange={e => setMyAiForm({...myAiForm, gender: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">星座</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" placeholder="如：狮子座" value={myAiForm.zodiac} onChange={e => setMyAiForm({...myAiForm, zodiac: e.target.value})} /></div>
             </div>
 
             <div className="space-y-3 md:space-y-5 mb-6 md:mb-8">
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">我习惯怎么称呼对方？</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm" placeholder="如：兄弟、宝贝" value={myAiForm.callYou} onChange={e => setMyAiForm({...myAiForm, callYou: e.target.value})} /></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">我的说话风格/口头禅？</label><textarea className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all resize-none text-sm" rows={2} placeholder="如：我平时喜欢说牛逼" value={myAiForm.catchphrase} onChange={e => setMyAiForm({...myAiForm, catchphrase: e.target.value})} /></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">朋友难过时，我会怎么安慰？</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm" placeholder="如：请客吃饭" value={myAiForm.comfort} onChange={e => setMyAiForm({...myAiForm, comfort: e.target.value})} /></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">专属回忆</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm" placeholder="如：我们一起去过漫展" value={myAiForm.memory} onChange={e => setMyAiForm({...myAiForm, memory: e.target.value})} /></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">其他（自由言说）</label><textarea className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all resize-none text-sm" rows={2} placeholder="其他任何想补充的设定..." value={myAiForm.other} onChange={e => setMyAiForm({...myAiForm, other: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">我习惯怎么称呼对方？</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" placeholder="如：兄弟、宝贝" value={myAiForm.callYou} onChange={e => setMyAiForm({...myAiForm, callYou: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">我的说话风格/口头禅？</label><textarea className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all resize-none text-sm text-gray-900 placeholder-gray-500" rows={2} placeholder="如：我平时喜欢说牛逼" value={myAiForm.catchphrase} onChange={e => setMyAiForm({...myAiForm, catchphrase: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">朋友难过时，我会怎么安慰？</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" placeholder="如：请客吃饭" value={myAiForm.comfort} onChange={e => setMyAiForm({...myAiForm, comfort: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">专属回忆</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" placeholder="如：我们一起去过漫展" value={myAiForm.memory} onChange={e => setMyAiForm({...myAiForm, memory: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">其他（自由言说）</label><textarea className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all resize-none text-sm text-gray-900 placeholder-gray-500" rows={2} placeholder="其他任何想补充的设定..." value={myAiForm.other} onChange={e => setMyAiForm({...myAiForm, other: e.target.value})} /></div>
+            </div>
+
+            <div className="bg-blue-50/50 p-4 md:p-5 rounded-2xl border border-blue-100 mb-6 md:mb-8">
+              <label className="text-xs font-bold text-blue-600 block mb-2 md:mb-3 flex items-center gap-1"><span className="text-base">🪄</span> 一键提取</label>
+              <textarea className="w-full border border-blue-200 p-2.5 md:p-3 rounded-xl mb-2 md:mb-3 outline-none focus:ring-2 focus:ring-blue-400/50 bg-white text-sm text-gray-900 placeholder-gray-500" rows={2} value={myChatLog} onChange={e => setMyChatLog(e.target.value)} placeholder="粘贴你自己的聊天记录..." />
+              <button onClick={handleExtractMy} disabled={extractingMy} className="bg-blue-600 hover:bg-blue-700 text-white px-4 md:px-5 py-2 md:py-2.5 rounded-xl text-xs md:text-sm font-bold shadow-md transition-colors disabled:opacity-50">{extractingMy ? "正在分析..." : "一键提取"}</button>
             </div>
 
             <div className="flex justify-end gap-2 md:gap-3 mt-4">
@@ -746,21 +779,21 @@ export default function Home() {
               <span className="text-blue-500">🌟</span> 唤醒新的陪伴者
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-5 mb-5 md:mb-6">
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">姓名/称呼*</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm" placeholder="如：妈妈" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} /></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">关系</label><select className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm" value={formData.relation} onChange={e => setFormData({...formData, relation: e.target.value})}><option>长辈</option><option>伴侣</option><option>子女</option><option>平辈/朋友</option></select></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">性别</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm" placeholder="男/女" value={formData.gender} onChange={e => setFormData({...formData, gender: e.target.value})} /></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">星座</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm" placeholder="如：狮子座" value={formData.zodiac} onChange={e => setFormData({...formData, zodiac: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">姓名/称呼*</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" placeholder="如：妈妈" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">关系</label><select className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm text-gray-900" value={formData.relation} onChange={e => setFormData({...formData, relation: e.target.value})}><option>长辈</option><option>伴侣</option><option>子女</option><option>平辈/朋友</option></select></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">性别</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" placeholder="男/女" value={formData.gender} onChange={e => setFormData({...formData, gender: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">星座</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" placeholder="如：狮子座" value={formData.zodiac} onChange={e => setFormData({...formData, zodiac: e.target.value})} /></div>
             </div>
             <div className="space-y-3 md:space-y-5 mb-6 md:mb-8">
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">Ta 怎么称呼你？</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm" placeholder="如：宝贝" value={formData.callYou} onChange={e => setFormData({...formData, callYou: e.target.value})} /></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">说话风格/口头禅？</label><textarea className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all resize-none text-sm" rows={2} value={formData.catchphrase} onChange={e => setFormData({...formData, catchphrase: e.target.value})} /></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">别人难过时，怎么安慰？</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm" placeholder="如：摸摸头" value={formData.comfort} onChange={e => setFormData({...formData, comfort: e.target.value})} /></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">专属回忆</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm" placeholder="如：小时候带我去钓鱼" value={formData.memory} onChange={e => setFormData({...formData, memory: e.target.value})} /></div>
-              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">其他（自由言说）</label><textarea className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all resize-none text-sm" rows={2} placeholder="其他任何想补充的设定..." value={formData.other} onChange={e => setFormData({...formData, other: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">Ta 怎么称呼你？</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" placeholder="如：宝贝" value={formData.callYou} onChange={e => setFormData({...formData, callYou: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">说话风格/口头禅？</label><textarea className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all resize-none text-sm text-gray-900 placeholder-gray-500" rows={2} value={formData.catchphrase} onChange={e => setFormData({...formData, catchphrase: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">别人难过时，怎么安慰？</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" placeholder="如：摸摸头" value={formData.comfort} onChange={e => setFormData({...formData, comfort: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">专属回忆</label><input className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all text-sm text-gray-900 placeholder-gray-500" placeholder="如：小时候带我去钓鱼" value={formData.memory} onChange={e => setFormData({...formData, memory: e.target.value})} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 md:mb-1.5 block uppercase tracking-wider">其他（自由言说）</label><textarea className="w-full border p-2.5 md:p-3 rounded-xl bg-gray-50 outline-none focus:border-blue-400 focus:bg-white transition-all resize-none text-sm text-gray-900 placeholder-gray-500" rows={2} placeholder="其他任何想补充的设定..." value={formData.other} onChange={e => setFormData({...formData, other: e.target.value})} /></div>
             </div>
             <div className="bg-blue-50/50 p-4 md:p-5 rounded-2xl border border-blue-100 mb-6 md:mb-8">
               <label className="text-xs font-bold text-blue-600 block mb-2 md:mb-3 flex items-center gap-1"><span className="text-base">🪄</span> 一键提取</label>
-              <textarea className="w-full border border-blue-200 p-2.5 md:p-3 rounded-xl mb-2 md:mb-3 outline-none focus:ring-2 focus:ring-blue-400/50 bg-white text-sm" rows={2} value={chatLog} onChange={e => setChatLog(e.target.value)} placeholder="粘贴微信聊天记录..." />
+              <textarea className="w-full border border-blue-200 p-2.5 md:p-3 rounded-xl mb-2 md:mb-3 outline-none focus:ring-2 focus:ring-blue-400/50 bg-white text-sm text-gray-900 placeholder-gray-500" rows={2} value={chatLog} onChange={e => setChatLog(e.target.value)} placeholder="粘贴微信聊天记录..." />
               <button onClick={handleExtract} disabled={extracting} className="bg-blue-600 hover:bg-blue-700 text-white px-4 md:px-5 py-2 md:py-2.5 rounded-xl text-xs md:text-sm font-bold shadow-md transition-colors disabled:opacity-50">{extracting ? "正在分析..." : "一键提取"}</button>
             </div>
             <div className="flex justify-end gap-2 md:gap-3 mt-4">

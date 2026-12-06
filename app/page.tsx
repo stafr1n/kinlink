@@ -97,7 +97,7 @@ export default function Home() {
     const timer = setInterval(() => {
       setIdleTime(prev => {
         const newTime = prev + 1;
-        if (newTime >= 60) { // 60秒触发
+        if (newTime >= 60) { 
           triggerActiveMessage();
           return 0;
         }
@@ -205,7 +205,7 @@ export default function Home() {
     }
   };
 
-  // 9. 发送消息（带延迟）
+  // 9. 发送消息
   const sendMessage = async () => {
     if (!input.trim() || loading || !activeChar) return;
     const newMsg = { role: "user", content: input };
@@ -238,7 +238,7 @@ export default function Home() {
     return (
       <main className="flex flex-col h-screen items-center justify-center relative overflow-hidden bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50">
         <div className="absolute top-[-10%] left-[-10%] w-96 h-96 bg-blue-300 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-blob"></div>
-        <div className="relative z-10 bg-white/70 backdrop-blur-xl p-10 rounded-3xl shadow-xl border border-white/50 w-full max-w-md mx-4">
+        <div className="relative z-10 bg-white/70 backdrop-blur-xl p-6 md:p-10 rounded-3xl shadow-xl border border-white/50 w-full max-w-md mx-4">
           <div className="text-center mb-8">
             <h1 className="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600 mb-2">亲连 KinLink</h1>
             <p className="text-gray-500 text-sm">让距离不再是亲情的阻碍</p>
@@ -261,13 +261,16 @@ export default function Home() {
 
   // ================= 渲染：主界面 =================
   return (
-    <div className="flex h-screen bg-gray-100 font-sans">
+    <div className="flex h-screen bg-gray-100 font-sans overflow-hidden">
       
-      {/* 左侧：侧边栏 */}
-      <div className="w-72 bg-white border-r border-gray-200 flex flex-col shadow-sm z-10">
-        <div className="p-4 border-b bg-gray-50">
-          <h1 className="text-xl font-bold text-gray-800">亲连 KinLink</h1>
-          <p className="text-xs text-gray-500 mt-1 truncate">{session.user.email}</p>
+      {/* 左侧：侧边栏 (在手机端，如果选中了角色，就隐藏侧边栏) */}
+      <div className={`${activeChar ? 'hidden md:flex' : 'flex'} w-full md:w-72 bg-white border-r border-gray-200 flex-col shadow-sm z-10 h-full`}>
+        <div className="p-4 border-b bg-gray-50 flex justify-between items-center">
+          <div>
+            <h1 className="text-xl font-bold text-gray-800">亲连 KinLink</h1>
+            <p className="text-xs text-gray-500 mt-1 truncate max-w-[150px]">{session.user.email}</p>
+          </div>
+          <button onClick={() => supabase.auth.signOut()} className="text-xs text-red-500 hover:underline md:hidden">退出</button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-2 space-y-1">
@@ -286,11 +289,9 @@ export default function Home() {
                 </div>
               </div>
               
-              {/* 悬停出现的垃圾桶按钮 */}
               <button 
                 onClick={(e) => deleteCharacter(char.id, e)}
-                className="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-red-500 transition-all p-2"
-                title="抹去羁绊"
+                className="md:opacity-0 group-hover:opacity-100 text-gray-300 hover:text-red-500 transition-all p-2"
               >
                 🗑️
               </button>
@@ -309,18 +310,25 @@ export default function Home() {
         </div>
       </div>
 
-      {/* 右侧：聊天区域 */}
-      <div className="flex-1 flex flex-col relative bg-[#f5f5f5]">
+      {/* 右侧：聊天区域 (在手机端，如果没有选中角色，就隐藏聊天区) */}
+      <div className={`${activeChar ? 'flex' : 'hidden md:flex'} flex-1 flex-col relative bg-[#f5f5f5] h-full`}>
         {activeChar ? (
           <>
-            <header className="bg-white/80 backdrop-blur-md px-6 py-4 border-b flex justify-between items-center sticky top-0 z-10">
-              <div>
+            <header className="bg-white/80 backdrop-blur-md px-4 md:px-6 py-4 border-b flex justify-between items-center sticky top-0 z-10">
+              <div className="flex items-center gap-2">
+                {/* 手机端返回按钮 */}
+                <button 
+                  onClick={() => setActiveChar(null)} 
+                  className="md:hidden text-gray-500 text-lg font-bold px-2"
+                >
+                  ←
+                </button>
                 <h2 className="font-bold text-gray-800 text-lg">{activeChar.name}</h2>
               </div>
-              <button onClick={() => supabase.auth.signOut()} className="text-xs text-red-500 hover:underline">退出登录</button>
+              <button onClick={() => supabase.auth.signOut()} className="text-xs text-red-500 hover:underline hidden md:block">退出登录</button>
             </header>
             
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6">
               {messages.length === 0 && (
                 <div className="text-center text-gray-400 mt-32 flex flex-col items-center gap-2">
                   <span className="text-4xl">💌</span>
@@ -330,7 +338,7 @@ export default function Home() {
               )}
               {messages.map((msg, i) => (
                 <div key={i} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-                  <div className={`max-w-[70%] px-4 py-3 rounded-2xl shadow-sm text-sm ${msg.role === "user" ? "bg-blue-500 text-white rounded-br-sm" : "bg-white text-gray-700 border border-gray-100 rounded-bl-sm"}`}>
+                  <div className={`max-w-[85%] md:max-w-[70%] px-4 py-3 rounded-2xl shadow-sm text-sm ${msg.role === "user" ? "bg-blue-500 text-white rounded-br-sm" : "bg-white text-gray-700 border border-gray-100 rounded-bl-sm"}`}>
                     {msg.content}
                   </div>
                 </div>
@@ -339,10 +347,10 @@ export default function Home() {
               <div ref={messagesEndRef} />
             </div>
 
-            <div className="p-4 bg-white border-t">
+            <div className="p-3 md:p-4 bg-white border-t">
               <div className="flex gap-2 max-w-4xl mx-auto">
                 <input className="flex-1 border p-3 rounded-xl outline-none focus:ring-2 focus:ring-blue-400" placeholder={`对 ${activeChar.name} 说点什么...`} value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === "Enter" && sendMessage()} />
-                <button onClick={sendMessage} className="bg-blue-500 text-white px-8 rounded-xl font-bold hover:bg-blue-600 transition-all">发送</button>
+                <button onClick={sendMessage} className="bg-blue-500 text-white px-5 md:px-8 rounded-xl font-bold hover:bg-blue-600 transition-all">发送</button>
               </div>
             </div>
           </>
@@ -353,13 +361,13 @@ export default function Home() {
         )}
       </div>
 
-      {/* 设置弹窗 */}
+      {/* 设置弹窗 (手机端宽度自适应) */}
       {showSettings && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-8 shadow-2xl animate-in zoom-in-95">
+          <div className="bg-white rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 md:p-8 shadow-2xl animate-in zoom-in-95">
             <h2 className="text-2xl font-bold mb-6 text-gray-800">唤醒新的陪伴者</h2>
             
-            <div className="grid grid-cols-2 gap-4 mb-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
               <div><label className="text-xs font-bold text-gray-500 mb-1 block">姓名/称呼*</label><input className="w-full border p-2 rounded-lg" placeholder="如：妈妈" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} /></div>
               <div><label className="text-xs font-bold text-gray-500 mb-1 block">关系</label><select className="w-full border p-2 rounded-lg" value={formData.relation} onChange={e => setFormData({...formData, relation: e.target.value})}><option>长辈</option><option>伴侣</option><option>子女</option><option>平辈/朋友</option></select></div>
               <div><label className="text-xs font-bold text-gray-500 mb-1 block">性别</label><input className="w-full border p-2 rounded-lg" placeholder="男/女" value={formData.gender} onChange={e => setFormData({...formData, gender: e.target.value})} /></div>

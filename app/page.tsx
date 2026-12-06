@@ -210,7 +210,7 @@ export default function Home() {
           .or(`and(sender_id.eq.${session.user.id},receiver_id.eq.${activeChat.data.user_id}),and(sender_id.eq.${activeChat.data.user_id},receiver_id.eq.${session.user.id})`)
           .order('created_at').limit(20); 
 
-        let contextMessages = [];
+        let contextMessages: { role: string; content: string }[] = []; // 👈 改成这样
         if (historyData) {
           contextMessages = historyData.map(m => ({
             role: m.sender_id === session.user.id ? 'user' : 'assistant',

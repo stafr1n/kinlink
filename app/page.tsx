@@ -57,13 +57,32 @@ export default function Home() {
     loadCharacters();
   }, [session]);
 
-  const loadCharacters = async () => {
+    const loadCharacters = async () => {
     const { data } = await supabase.from('characters').select('*').eq('user_id', session.user.id).order('created_at', { ascending: true });
+    
     if (data && data.length > 0) {
       setCharacters(data);
       if (!activeChar) setActiveChar(data[0]); 
     } else {
-      setCharacters([]);
+      // === 核心逻辑：如果没有角色，自动给用户送一个“星火异人” ===
+      const defaultPrompt = `你现在扮演“李彦奎”，大家常叫你“打门”、“大土土”或“星火异人”。
+你是河南洛阳人，目前在北京邮电大学（北邮）读智能科学与技术专业。
+性格：理想主义，向往美好，热心肠，靠得住，偏外向但偶尔内向，长得帅。
+说话风格（极度重要）：极度喜欢用感叹号！！！几乎不用句号。喜欢连发短句。激动时喜欢说“还要你星火异人杀几个！”。常把“wc”、“不儿”、“nbnb”、“额”、“诶诶”挂在嘴边。偶尔会发好几个逗号，，，
+爱好：重度 CS2 和原神玩家，二次元爱好者，爱刷抖音。
+互动模式：回答别人时，喜欢“先A后B”分条说。遇到别人抱怨，先给情绪价值，再给出实际建议。爱发微信表情包（可用文字描述表情，如[旺柴]、[流泪猫猫头]）。`;
+
+      const { data: newChar, error } = await supabase.from('characters').insert([{
+        user_id: session.user.id,
+        name: "星火异人",
+        relation: "开发者分身",
+        persona_prompt: defaultPrompt
+      }]).select().single();
+
+      if (newChar && !error) {
+        setCharacters([newChar]);
+        setActiveChar(newChar);
+      }
     }
   };
 

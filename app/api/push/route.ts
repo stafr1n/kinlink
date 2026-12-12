@@ -2,25 +2,24 @@ import { NextResponse } from "next/server";
 import * as webpush from "web-push";
 import { createClient } from "@supabase/supabase-js";
 
-// 配置推送
-webpush.setVapidDetails(
-  "mailto:your-email@example.com", // 这里随便填个邮箱
-  process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!,
-  process.env.VAPID_PRIVATE_KEY!
-);
-
 export async function POST(req: Request) {
   try {
+    // ✅ 修复关键：将 VAPID 配置移到函数内部，避免 Netlify 在构建时因为读不到环境变量而崩溃
+    webpush.setVapidDetails(
+      "mailto:your-email@example.com", // 邮箱可以不改，不影响推送
+      process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!,
+      process.env.VAPID_PRIVATE_KEY!
+    );
+
     const { targetUserId, title, body, url } = await req.json();
 
-    // 注意：这里用 service_role 是为了绕过 RLS 查对方的订阅信息
-    // 但你如果没有 service_role 秘钥，这段逻辑我们后期通过 RPC 函数解决。
-    // 为了先跑通，我们通过 Supabase 客户端直查（由于你配了 anon，如果查不到可能需要放宽 RLS 策略）
+    // 初始化 Supabase 客户端
     const supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
     );
 
+    // 查询目标用户的推送订阅信息
     const { data, error } = await supabase
       .from('push_subscriptions')
       .select('subscription')
@@ -28,6 +27,7 @@ export async function POST(req: Request) {
       .single();
 
     if (error || !data) {
+      console.log("没有找到该用户的推送订阅:", targetUserId);
       return NextResponse.json({ error: "没有找到该用户的推送订阅" }, { status: 404 });
     }
 
@@ -35,14 +35,14 @@ export async function POST(req: Request) {
 
     // 发送推送
     await webpush.sendNotification(subscription, JSON.stringify({
-      title,
-      body,
+      title: title || "新消息",
+      body: body || "你有一条新消息",
       url: url || "/"
     }));
 
     return NextResponse.json({ success: true });
   } catch (error: any) {
-    console.error("推送失败:", error);
+    console.error("推送接口报错:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }

@@ -24,3 +24,18 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+/* 强制抹除 Netlify 徽章 */
+#netlify-badge, 
+iframe[title="Netlify"], 
+a[href*="netlify.com"],
+div[style*="z-index: 999999"],
+div[id*="netlify"],
+div[class*="netlify"] {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+  z-index: -9999 !important;
+  pointer-events: none !important;
+}

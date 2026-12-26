@@ -122,11 +122,12 @@ export function useKinLinkData() {
     if (reqs?.length) {
       const list: FriendRequest[] = [];
       for (const r of reqs) {
-        const { data: sInfo } = await supabase
-          .from("user_info")
-          .select("display_name, invite_code")
-          .eq("user_id", r.sender_id)
-          .single();
+        const { data: basicRows, error: basicError } = await supabase.rpc(
+          "get_user_basic_info",
+          { p_user_id: r.sender_id }
+        );
+        if (basicError) console.error("读取申请者信息失败:", basicError);
+        const sInfo = Array.isArray(basicRows) ? basicRows[0] : basicRows;
         list.push({
           id: r.id,
           sender_id: r.sender_id,
@@ -353,13 +354,13 @@ export function useKinLinkData() {
   const searchUserByCode = async (code: string) => {
     if (code.trim().length !== 6) return null;
 
-    const { data: target } = await supabase
-      .from("user_info")
-      .select(
-        "user_id, display_name, invite_code, avatar_url, mbti, user_dialect, user_mood, show_profile, profile_json"
-      )
-      .eq("invite_code", code.trim())
-      .single();
+    // 通过数据库函数只取资料卡需要的字段；未开启展示时不会返回 10 题答案。
+    const { data: cardRows, error: cardError } = await supabase.rpc(
+      "get_user_card_by_code",
+      { p_code: code.trim() }
+    );
+    if (cardError) console.error("查询用户资料卡失败:", cardError);
+    const target = Array.isArray(cardRows) ? cardRows[0] : cardRows;
 
     if (!target) return null;
 

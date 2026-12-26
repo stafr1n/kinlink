@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import * as webpush from "web-push";
 import { createClient } from "@supabase/supabase-js";
 
-function bearerToken(req: Request) {
+function getBearerToken(req: Request) {
   const header = req.headers.get("authorization") || "";
   const match = header.match(/^Bearer\s+(.+)$/i);
   return match?.[1] || "";
@@ -11,35 +11,30 @@ function bearerToken(req: Request) {
 export async function POST(req: Request) {
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
     const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY;
 
-    if (!supabaseUrl || !anonKey || !vapidPublicKey || !vapidPrivateKey) {
+    if (!supabaseUrl || !supabaseAnonKey || !vapidPublicKey || !vapidPrivateKey) {
       return NextResponse.json({ error: "推送服务未配置" }, { status: 503 });
     }
 
-    // 读取别人的推送订阅必须由服务端使用 service_role 权限，普通的匿名客户端会被 RLS 拦截。
-    if (!serviceRoleKey) {
-      return NextResponse.json(
-        { error: "推送服务未配置 SUPABASE_SERVICE_ROLE_KEY" },
-        { status: 503 }
-      );
-    }
-
-    const token = bearerToken(req);
+    const token = getBearerToken(req);
     if (!token) {
       return NextResponse.json({ error: "请先登录" }, { status: 401 });
     }
 
-    const authClient = createClient(supabaseUrl, anonKey, {
+    // 使用当前登录用户的 access_token 访问 Supabase；
+    // 数据库函数会在内部校验登录身份和好友关系，不需要 service_role 密钥。
+    const supabase = createClient(supabaseUrl, supabaseAnonKey, {
       auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${token}` } },
     });
+
     const {
       data: { user },
       error: userError,
-    } = await authClient.auth.getUser(token);
+    } = await supabase.auth.getUser(token);
 
     if (userError || !user) {
       return NextResponse.json({ error: "登录已失效" }, { status: 401 });
@@ -54,41 +49,30 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, skipped: "self" });
     }
 
-    const admin = createClient(supabaseUrl, serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+    const { data: subscription, error: lookupError } = await supabase.rpc(
+      "get_friend_push_subscription",
+      { target_user_id: targetUserId }
+    );
 
-    // 只允许给已经加为好友的人发通知，避免接口被用来打扰任意用户。
-    const { data: friendship, error: friendshipError } = await admin
-      .from("friendships")
-      .select("id")
-      .eq("status", "accepted")
-      .or(
-        `and(sender_id.eq.${user.id},receiver_id.eq.${targetUserId}),and(sender_id.eq.${targetUserId},receiver_id.eq.${user.id})`
-      )
-      .limit(1)
-      .maybeSingle();
-
-    if (friendshipError) {
-      console.error("检查好友关系失败:", friendshipError);
-      return NextResponse.json({ error: "推送校验失败" }, { status: 500 });
-    }
-    if (!friendship) {
-      return NextResponse.json({ error: "只能给好友发通知" }, { status: 403 });
+    if (lookupError) {
+      console.error("读取推送订阅失败:", lookupError);
+      return NextResponse.json(
+        {
+          error:
+            lookupError.code === "PGRST202"
+              ? "数据库还未执行推送相关 SQL，请先运行迁移脚本"
+              : "读取推送订阅失败",
+        },
+        { status: lookupError.code === "PGRST202" ? 503 : 500 }
+      );
     }
 
-    const { data: subscriptionRow, error: subscriptionError } = await admin
-      .from("push_subscriptions")
-      .select("subscription")
-      .eq("user_id", targetUserId)
-      .maybeSingle();
-
-    if (subscriptionError) {
-      console.error("读取推送订阅失败:", subscriptionError);
-      return NextResponse.json({ error: "读取推送订阅失败" }, { status: 500 });
-    }
-    if (!subscriptionRow?.subscription) {
-      return NextResponse.json({ error: "对方尚未订阅通知" }, { status: 404 });
+    // 函数只对“已接受的好友”返回订阅；未订阅或非好友都返回空。
+    if (!subscription) {
+      return NextResponse.json(
+        { error: "对方尚未订阅通知，或你们还不是好友" },
+        { status: 404 }
+      );
     }
 
     webpush.setVapidDetails(
@@ -98,7 +82,7 @@ export async function POST(req: Request) {
     );
 
     await webpush.sendNotification(
-      subscriptionRow.subscription as webpush.PushSubscription,
+      subscription as webpush.PushSubscription,
       JSON.stringify({
         title: title || "新消息",
         body: body || "你有一条新消息",
